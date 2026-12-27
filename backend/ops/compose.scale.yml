@@ -1,0 +1,16 @@
+# Several API replicas behind Nginx.
+#
+# On a server, put these in .env so every `docker compose` command (including
+# the CD deploy) uses this file and keeps the replica count:
+#   COMPOSE_FILE=docker-compose.yml:ops/compose.scale.yml
+#   COMPOSE_PROFILES=proxy
+#   API_REPLICAS=3
+# One-off: docker compose -f docker-compose.yml -f ops/compose.scale.yml --profile proxy up -d
+#
+# The api service no longer publishes a host port (replicas can't share one):
+# everything goes through Nginx, and Prometheus scrapes every replica.
+services:
+  api:
+    ports: !reset []
+    deploy:
+      replicas: ${API_REPLICAS:-3}

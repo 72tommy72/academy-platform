@@ -1,0 +1,90 @@
+@font-face {
+  font-family: 'IBM Plex Sans Arabic';
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url('/fonts/IBMPlexSansArabic-Regular.ttf') format('truetype');
+}
+@font-face {
+  font-family: 'IBM Plex Sans Arabic';
+  font-style: normal;
+  font-weight: 500;
+  font-display: swap;
+  src: url('/fonts/IBMPlexSansArabic-Medium.ttf') format('truetype');
+}
+@font-face {
+  font-family: 'IBM Plex Sans Arabic';
+  font-style: normal;
+  font-weight: 600;
+  font-display: swap;
+  src: url('/fonts/IBMPlexSansArabic-SemiBold.ttf') format('truetype');
+}
+@font-face {
+  font-family: 'IBM Plex Sans Arabic';
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+  src: url('/fonts/IBMPlexSansArabic-Bold.ttf') format('truetype');
+}
+
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  :root { color-scheme: light; }
+  html { -webkit-text-size-adjust: 100%; }
+  body { @apply bg-surface text-ink font-sans antialiased; }
+  /* The Arabic face can swap Latin digits for Arabic-Indic ones through `locl`
+     when the page is Arabic. The whole product keeps Western digits in both
+     languages, so the substitution is off and prices, counts, percentages and
+     dates all agree. */
+  html[dir='rtl'] body { @apply font-arabic; font-feature-settings: 'locl' 0; }
+  /* IBM Plex Sans Arabic stops at 700. Map the heaviest step to 700 here, once,
+     so a heading never gets a synthesised weight by accident. */
+  .font-extrabold, .font-black { font-weight: 700; }
+  * { scrollbar-width: thin; scrollbar-color: #d1d5db transparent; }
+  :focus-visible { @apply outline-none ring-2 ring-brand/40 ring-offset-2 ring-offset-white; }
+  ::selection { @apply bg-brand/15; }
+  h1, h2, h3, h4 { @apply font-semibold text-ink; }
+}
+
+@layer components {
+  .card { @apply rounded-card border border-surface-line bg-surface-card shadow-card; }
+  .panel { @apply rounded-panel border border-surface-line bg-surface-card shadow-card; }
+  .field {
+    @apply w-full rounded-xl border border-surface-line bg-white px-3.5 py-2.5 text-sm text-ink placeholder:text-ink-faint
+           transition focus:border-brand focus:outline-none focus:ring-4 focus:ring-brand/10;
+  }
+  .label { @apply mb-1.5 block text-[13px] font-medium text-ink-soft; }
+  .num { font-variant-numeric: tabular-nums; }
+  /* Each line takes its direction from its own first strong character, so a Latin
+     code line inside Arabic prose keeps its semicolons and brackets in place. */
+  .bidi-plain { unicode-bidi: plaintext; text-align: start; }
+  /* A mixed Arabic/Latin value: RTL base, so the first word sits at the right,
+     with the Latin run isolated so it keeps its own left-to-right order. */
+  .bidi-value { unicode-bidi: isolate; text-align: start; }
+  .bidi-value[dir='rtl'] { direction: rtl; }
+  .bidi-value[dir='ltr'] { direction: ltr; }
+  .scroll-x { @apply flex gap-3 overflow-x-auto pb-1; scrollbar-width: none; }
+  /* A card row: a horizontal scroller on phones, a plain grid from lg up so no card is cut.
+     The column count follows the row's own items (--row-cols / --row-cols-xl, set by the
+     caller), so a short row fills the width instead of leaving an empty track under the
+     section title and the cards stay flush with it on both edges. */
+  .row-cards { @apply scroll-x; }
+  @media (min-width: 1024px) {
+    .row-cards {
+      display: grid;
+      gap: 1rem;
+      overflow: visible;
+      padding-bottom: 0;
+      grid-template-columns: repeat(var(--row-cols, 4), minmax(0, 1fr));
+    }
+  }
+  @media (min-width: 1280px) {
+    .row-cards { grid-template-columns: repeat(var(--row-cols-xl, 5), minmax(0, 1fr)); }
+  }
+  .scroll-x::-webkit-scrollbar { display: none; }
+  .row-hover { @apply transition-colors hover:bg-surface/70; }
+  .skeleton { @apply relative overflow-hidden rounded-lg bg-surface-line/60; }
+}

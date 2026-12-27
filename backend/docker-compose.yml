@@ -1,0 +1,152 @@
+# Local stack: PostgreSQL + Redis + the API, plus optional profiles.
+#
+#   cp .env.example .env      # fill in JWT secrets (and SMTP for real emails)
+#   docker compose up --build
+#   docker compose exec api node dist/database/seeds/create-admin.js
+#   docker compose exec -e DEMO_PASSWORD=<12+ chars> api node dist/database/seeds/demo.js --force
+#
+# API  -> http://localhost:3000/api/v1
+# Docs -> http://localhost:3000/docs (set SWAGGER_ENABLED=true in .env)
+#
+# Profiles (add --profile <name>, several allowed):
+#   proxy       Nginx on :80 in front of the API (set TRUST_PROXY=1 in .env)
+#   monitoring  Prometheus on :9090 + Grafana on :3001 (dashboard "LMS API")
+#   s3          MinIO (S3-compatible) on :9000, console :9001 — STORAGE_DRIVER=s3
+
+services:
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${DB_USERNAME:-postgres}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:-postgres}
+      POSTGRES_DB: ${DB_NAME:-lms}
+    ports:
+      - '${DB_PUBLISHED_PORT:-5432}:5432'
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}']
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    # Jobs must survive a restart: append-only persistence, never evict keys
+    command: ['redis-server', '--appendonly', 'yes', '--maxmemory-policy', 'noeviction']
+    volumes:
+      - redisdata:/data
+    healthcheck:
+      test: ['CMD', 'redis-cli', 'ping']
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  api:
+    # Local build by default; a server deployed by CD sets IMAGE=ghcr.io/...
+    image: ${IMAGE:-online-learning-platform-api:local}
+    build: .
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      DB_HOST: db
+      DB_PORT: 5432
+      DB_USERNAME: ${DB_USERNAME:-postgres}
+      DB_PASSWORD: ${DB_PASSWORD:-postgres}
+      DB_NAME: ${DB_NAME:-lms}
+      DB_RUN_MIGRATIONS: 'true'
+      REDIS_URL: redis://redis:6379/0
+      # The image defaults to production (which requires SMTP_HOST).
+      NODE_ENV: ${NODE_ENV:-production}
+    # Local only by default: in front of the internet, Nginx (profile "proxy")
+    # is the entry point. API_BIND=0.0.0.0 exposes it on every interface.
+    ports:
+      - '${API_BIND:-127.0.0.1}:${PORT:-3000}:3000'
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+  # ---------------------------------------------------------------- proxy
+  nginx:
+    # 1.27.3+ re-resolves the api replicas at runtime (see ops/nginx/nginx.conf)
+    image: nginx:1.28-alpine
+    profiles: [proxy]
+    restart: unless-stopped
+    ports:
+      - '${NGINX_PORT:-80}:80'
+    volumes:
+      - ./ops/nginx/nginx.conf:/etc/nginx/nginx.conf:ro
+      - ./ops/nginx/proxy_params.conf:/etc/nginx/proxy_params.conf:ro
+    depends_on:
+      - api
+
+  # ----------------------------------------------------------- monitoring
+  prometheus:
+    image: prom/prometheus:v3.5.0
+    profiles: [monitoring]
+    restart: unless-stopped
+    ports:
+      - '9090:9090'
+    volumes:
+      - ./ops/monitoring/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./ops/monitoring/alerts.yml:/etc/prometheus/alerts.yml:ro
+      - prometheusdata:/prometheus
+
+  grafana:
+    image: grafana/grafana:12.1.0
+    profiles: [monitoring]
+    restart: unless-stopped
+    ports:
+      - '3001:3000'
+    environment:
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:-admin}
+      GF_USERS_ALLOW_SIGN_UP: 'false'
+    volumes:
+      - ./ops/monitoring/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./ops/monitoring/grafana/dashboards:/var/lib/grafana/dashboards:ro
+      - grafanadata:/var/lib/grafana
+    depends_on:
+      - prometheus
+
+  # ------------------------------------------------------------------- s3
+  minio:
+    image: minio/minio:latest
+    profiles: [s3]
+    restart: unless-stopped
+    command: server /data --console-address ':9001'
+    environment:
+      MINIO_ROOT_USER: ${S3_ACCESS_KEY_ID:-minioadmin}
+      MINIO_ROOT_PASSWORD: ${S3_SECRET_ACCESS_KEY:-minioadmin}
+    ports:
+      - '9000:9000'
+      - '9001:9001'
+    volumes:
+      - miniodata:/data
+
+  minio-setup:
+    image: minio/mc:latest
+    profiles: [s3]
+    depends_on:
+      - minio
+    entrypoint: >
+      /bin/sh -c "
+      until mc alias set local http://minio:9000 $${S3_ACCESS_KEY_ID:-minioadmin} $${S3_SECRET_ACCESS_KEY:-minioadmin}; do sleep 1; done;
+      mc mb --ignore-existing local/$${S3_BUCKET:-lms};
+      mc anonymous set download local/$${S3_BUCKET:-lms}/online-learning-platform/images;
+      mc anonymous set download local/$${S3_BUCKET:-lms}/online-learning-platform/documents;
+      "
+    environment:
+      S3_ACCESS_KEY_ID: ${S3_ACCESS_KEY_ID:-minioadmin}
+      S3_SECRET_ACCESS_KEY: ${S3_SECRET_ACCESS_KEY:-minioadmin}
+      S3_BUCKET: ${S3_BUCKET:-lms}
+
+volumes:
+  pgdata:
+  redisdata:
+  prometheusdata:
+  grafanadata:
+  miniodata:

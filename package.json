@@ -1,0 +1,14 @@
+{
+  "name": "academy",
+  "private": true,
+  "version": "1.0.0",
+  "description": "Academy: NestJS + TypeORM + PostgreSQL API, React + Vite web app",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "setup": "node scripts/setup.mjs",
+    "dev": "node scripts/dev.mjs",
+    "reset": "node scripts/reset.mjs"
+  }
+}
