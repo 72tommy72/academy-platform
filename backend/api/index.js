@@ -24,6 +24,22 @@ module.exports = async (req, res) => {
     if (!handler) {
         await bootstrap();
     }
+    /*
+     * The host rewrites every path onto this one file, so the requested path
+     * arrives as the `path` query parameter. Put it back before Nest routes,
+     * or every request would be answered as /api/index.js.
+     */
+    const url = req.url || "/";
+    const mark = url.indexOf("?");
+    if (mark !== -1) {
+        const params = new URLSearchParams(url.slice(mark + 1));
+        const original = params.get("path");
+        if (original !== null) {
+            params.delete("path");
+            const rest = params.toString();
+            req.url = `/${original}${rest ? `?${rest}` : ""}`;
+        }
+    }
     return handler(req, res);
 };
 
