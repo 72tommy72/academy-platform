@@ -1,6 +1,6 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
-  "buildCommand": "npm run build && npm run seed:demo:prod",
+  "buildCommand": "npm run build",
   "functions": {
     "api/index.js": {
       "memory": 1024,
