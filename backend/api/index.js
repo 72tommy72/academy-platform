@@ -29,6 +29,7 @@ module.exports = async (req, res) => {
      * arrives as the `path` query parameter. Put it back before Nest routes,
      * or every request would be answered as /api/index.js.
      */
+    console.log("ACADEMY-URL", req.method, req.url, req.headers["x-vercel-original-path"] || "-");
     const url = req.url || "/";
     const mark = url.indexOf("?");
     if (mark !== -1) {
