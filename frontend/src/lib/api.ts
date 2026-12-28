@@ -8,7 +8,7 @@
  * set VITE_API_BASE at build time to point a static deploy at another host,
  * e.g. https://api.example.com/api/v1
  */
-export const API_BASE = (import.meta.env.VITE_API_BASE as string | undefined) ?? '/api/v1';
+export const API_BASE = (import.meta.env.VITE_API_BASE as string | undefined) ?? 'https://academy-platform-api.vercel.app/api/v1';
 
 const ACCESS_KEY = 'academy.access';
 const REFRESH_KEY = 'academy.refresh';
